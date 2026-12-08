@@ -315,12 +315,12 @@
   ];
   const TOOL_OR_THINKING_COMBINED_SELECTOR = TOOL_OR_THINKING_SELECTORS.join(',');
 
-  function hasActiveToolOrThinking(doc, win, searchRoots) {
+  function hasActiveToolOrThinking(doc, win, searchRoots, turns, currentTurn) {
     if (!doc) return false;
     const roots = Array.isArray(searchRoots) ? searchRoots : collectSearchRoots(doc.body || doc, []);
     const nodes = queryAllFromRoots(roots, TOOL_OR_THINKING_COMBINED_SELECTOR, []);
     for (const n of nodes) {
-      if (!n || isIgnoredAncestor(n)) continue;
+      if (!n || isIgnoredAncestor(n) || isHistoricalResponseElement(n, turns, currentTurn)) continue;
       if (isElementVisible(n, win, doc, { relaxHiddenLayout: true })) return true;
     }
     return false;
@@ -1011,6 +1011,61 @@
     return false;
   }
 
+  // Only the response to the latest submitted user message can establish completion.
+  // Gemini retains old response action bars and tool cards in the DOM.
+  function getCurrentAssistantTurn(turns, roots) {
+    if (!turns || turns.length === 0) return null;
+    const latest = turns[turns.length - 1];
+    const ordered = queryAllFromRoots(
+      roots,
+      TURN_SELECTORS.concat(['user-query', '.user-query', '[data-message-author-role="user"]']).join(','),
+      []
+    );
+    // The combined query uses document order; only user-query matches after
+    // the last response should invalidate it (nested response nodes do not).
+    const latestIndex = ordered.indexOf(latest);
+    if (latestIndex >= 0) {
+      for (const n of ordered.slice(latestIndex + 1)) {
+        const tag = String(n.tagName || '').toLowerCase();
+        const cls = String(n.className || '');
+        if (isIgnoredAncestor(n) || n.hidden ||
+            (n.getAttribute && n.getAttribute('aria-hidden') === 'true') ||
+            containsDeep(latest, n) || containsDeep(n, latest)) continue;
+        if (tag === 'user-query' || /\buser-query\b/.test(cls) ||
+            (n.getAttribute && n.getAttribute('data-message-author-role') === 'user')) return null;
+      }
+    }
+    return latest;
+  }
+
+  function isHistoricalResponseElement(el, turns, currentTurn) {
+    return isInsideOlderTurn(el, turns) ||
+      (!currentTurn && turns && turns.length > 0 && containsDeep(turns[turns.length - 1], el));
+  }
+
+  const RESPONSE_ACTION_SELECTOR = [
+    'button[aria-label="Good response" i]', 'button[aria-label="Bad response" i]',
+    'button[aria-label="Copy response" i]', 'button[aria-label="重新生成"]',
+    'button[aria-label="回答有帮助"]', 'button[aria-label="回答没有帮助"]',
+    'button[aria-label="复制回复"]', 'button[aria-label="複製回覆"]',
+    'button[aria-label="這個回覆不錯"]', 'button[aria-label="這個回覆不佳"]',
+    'button[aria-label="良い回答"]', 'button[aria-label="悪い回答"]'
+  ].join(',');
+
+  function hasFinishedResponseActions(turn, doc, win) {
+    if (!turn) return false;
+    const roots = collectSearchRoots(turn, []);
+    const actions = queryAllFromRoots(roots, RESPONSE_ACTION_SELECTOR, []);
+    // The native response action bar is distinct from code-block Copy buttons
+    // and from follow-up suggestions, which may also contain question marks.
+    const bars = queryAllFromRoots(roots, 'message-actions,.message-actions', []);
+    for (const bar of bars) {
+      actions.push(...queryAllDeep(bar, 'button,[role="button"]', []));
+    }
+    return actions.some((n) => !isIgnoredAncestor(n) &&
+      isElementVisible(n, win, doc, { relaxHiddenLayout: true }));
+  }
+
   function computeResponseFingerprint(turns) {
     if (!turns || turns.length === 0) return null;
     const latest = turns[turns.length - 1];
@@ -1497,7 +1552,7 @@
     const w = win || (typeof window !== 'undefined' ? window : null);
     const d = doc || el.ownerDocument || (typeof document !== 'undefined' ? document : null);
     const cleanText = text.trim();
-    if (!cleanText) return false;
+    const inputEvent = cleanText ? { inputType: 'insertText', data: cleanText } : { inputType: 'deleteContentBackward', data: null };
 
     if (typeof el.focus === 'function') {
       try {
@@ -1525,7 +1580,7 @@
       } catch (_) {
         el.value = cleanText;
       }
-      dispatchSyntheticEvent(el, 'input', w, { inputType: 'insertText', data: cleanText });
+      dispatchSyntheticEvent(el, 'input', w, inputEvent);
       dispatchSyntheticEvent(el, 'change', w);
       return readPromptInputText(el) === cleanText;
     }
@@ -1543,7 +1598,9 @@
             sel.addRange(range);
           }
         }
-        insertedByCommand = Boolean(d.execCommand('insertText', false, cleanText));
+        insertedByCommand = cleanText
+          ? Boolean(d.execCommand('insertText', false, cleanText))
+          : Boolean(d.execCommand('delete', false));
       } catch (_) {
         insertedByCommand = false;
       }
@@ -1552,7 +1609,8 @@
     if (!insertedByCommand || readPromptInputText(el) !== cleanText) {
       if (el.classList && typeof el.classList.remove === 'function') {
         try {
-          el.classList.remove('ql-blank');
+          if (cleanText) el.classList.remove('ql-blank');
+          else el.classList.add('ql-blank');
         } catch (_) {}
       }
       const cls =
@@ -1563,7 +1621,8 @@
         try {
           el.textContent = '';
           const p = d.createElement('p');
-          p.textContent = cleanText;
+          if (cleanText) p.textContent = cleanText;
+          else p.appendChild(d.createElement('br'));
           el.appendChild(p);
         } catch (_) {
           el.textContent = cleanText;
@@ -1571,8 +1630,8 @@
       } else {
         el.textContent = cleanText;
       }
-      dispatchSyntheticEvent(el, 'beforeinput', w, { inputType: 'insertText', data: cleanText });
-      dispatchSyntheticEvent(el, 'input', w, { inputType: 'insertText', data: cleanText });
+      dispatchSyntheticEvent(el, 'beforeinput', w, inputEvent);
+      dispatchSyntheticEvent(el, 'input', w, inputEvent);
       dispatchSyntheticEvent(el, 'change', w);
     }
 
@@ -3498,14 +3557,15 @@
       }
     }
 
-    detectLoadingIndicator(searchRoots) {
+    detectLoadingIndicator(searchRoots, turns, currentTurn) {
       if (!this.doc) return false;
       const roots = Array.isArray(searchRoots)
         ? searchRoots
         : collectSearchRoots(this.doc.body || this.doc, []);
       const loadingNodes = queryAllFromRoots(roots, LOADING_COMBINED_SELECTOR, []);
       for (const n of loadingNodes) {
-        if (!isIgnoredAncestor(n) && isElementVisible(n, this.win, this.doc)) {
+        if (!isIgnoredAncestor(n) && !isHistoricalResponseElement(n, turns, currentTurn) &&
+            isElementVisible(n, this.win, this.doc)) {
           return true;
         }
       }
@@ -3522,7 +3582,9 @@
         this.bgNoStopTurnFp = null;
         return true;
       }
-      if (!this.detectLoadingIndicator(roots)) {
+      const currentTurn = getCurrentAssistantTurn(turns, roots);
+      if (hasFinishedResponseActions(currentTurn, this.doc, this.win) ||
+          !this.detectLoadingIndicator(roots, turns, currentTurn)) {
         this.bgNoStopSinceAt = 0;
         this.bgNoStopTurnFp = null;
         return false;
@@ -3534,7 +3596,7 @@
       // Ensure the grace timer NEVER expires if MCP connectingText, tool calls, or thinking indicators are active!
       if (isBackgroundOrUnfocused(this.doc, this.win) && typeof now === 'number') {
         const hasConnecting = Boolean(this.detectConnectingStatus(roots, turns));
-        const hasToolOrThinking = hasActiveToolOrThinking(this.doc, this.win, roots);
+        const hasToolOrThinking = hasActiveToolOrThinking(this.doc, this.win, roots, turns, currentTurn);
         if (hasConnecting || hasToolOrThinking) {
           this.bgNoStopSinceAt = now;
           return true;
@@ -3559,9 +3621,13 @@
       const roots = Array.isArray(searchRoots)
         ? searchRoots
         : collectSearchRoots(this.doc.body || this.doc, []);
+      const currentTurn = getCurrentAssistantTurn(turns, roots);
+      const stopBtn = findStopButton(this.doc, this.win, roots);
+      if (!stopBtn && hasFinishedResponseActions(currentTurn, this.doc, this.win)) return null;
       const nodes = queryAllFromRoots(roots, CONNECTING_STATUS_COMBINED_SELECTOR, []);
       for (const n of nodes) {
-        if (isIgnoredAncestor(n) || !isElementVisible(n, this.win, this.doc)) continue;
+        if (isIgnoredAncestor(n) || isHistoricalResponseElement(n, turns, currentTurn) ||
+            !isElementVisible(n, this.win, this.doc)) continue;
         const txt = (n.innerText || n.textContent || '').replace(/\s+/g, ' ').trim();
         if (!txt || txt.length > 140) continue;
         if (D.containsKeyword(txt, CONNECTING_KEYWORDS)) {
@@ -3570,8 +3636,8 @@
       }
       // Fallback: when Gemini is actively generating/waiting, scan short visible labels inside the latest turn
       // so MCP tool connection cards (e.g. "正在连接 Desktop Commander...") are caught even without role="status"
-      if (this.isGenerating && Array.isArray(turns) && turns.length > 0) {
-        const latestTurn = turns[turns.length - 1];
+      if (stopBtn && currentTurn) {
+        const latestTurn = currentTurn;
         if (latestTurn && typeof latestTurn.querySelectorAll === 'function') {
           const turnRoots = collectSearchRoots(latestTurn, []);
           const candidates = queryAllFromRoots(turnRoots, 'span,div,button,mat-expansion-panel-header', []);
@@ -3801,6 +3867,22 @@
       if (this.stallRecovery) {
         const sr = this.stallRecovery;
 
+        // A no-Stop recovery has not interrupted Gemini. If it finished or
+        // resumed while we were preparing the prompt, never send a stale "continue".
+        const directConnecting = !sr.manual && !sr.hadStopButton
+          ? this.detectConnectingStatus(searchRoots, turns) : null;
+        if (!sr.manual && !sr.hadStopButton &&
+            (!directConnecting || findStopButton(this.doc, this.win, searchRoots) ||
+             this.computeStallProgressFingerprint(turns, directConnecting) !== sr.stallFp)) {
+          const input = sr.inputEl;
+          if (input && input.isConnected && sr.typedChars > 0 &&
+              readPromptInputText(input) === sr.promptText.slice(0, sr.typedChars)) {
+            this.fillInputFn(input, '', this.doc, this.win);
+          }
+          this.resetStallMonitor(true, this.tr('logStallRecovered'));
+          return { action: 'wait', reason: 'stall_recovery_no_longer_needed', retryInMs: 250 };
+        }
+
         if (sr.phase === 'stopping') {
           const stopBtn = findStopButton(this.doc, this.win, searchRoots);
           if (stopBtn) {
@@ -3896,6 +3978,9 @@
 
           if (inputEl) {
             const curText = readPromptInputText(inputEl);
+            if (!sr.manual && curText && D.normalizeText(curText) !== D.normalizeText(sr.promptText)) {
+              return abortRecovery('logStallRecoverDraftSkip', { prompt: sr.promptText });
+            }
             if (!curText && sr.fillAttempts < 2) {
               sr.fillAttempts += 1;
               sr.phaseAt = now;
@@ -4022,8 +4107,10 @@
 
       const stopBtn = findStopButton(this.doc, this.win, searchRoots);
       const inputEl = findPromptInput(this.doc, this.win, searchRoots);
-      if (!stopBtn && !inputEl) {
-        // Page lacks both Stop button and prompt input; fall back cleanly to desktop alert if enabled
+      if (!stopBtn && (!inputEl || !this.detectConnectingStatus(searchRoots, turns))) {
+        // A spinner alone is not evidence of a stalled task. Without Stop,
+        // require a current, explicit connection status before auto-sending.
+        // Ambiguous states may still trigger a desktop alert.
         return null;
       }
 

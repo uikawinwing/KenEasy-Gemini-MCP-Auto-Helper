@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Fork: stall recovery fix] - 2026-12-08
+
+- Ignore completed responses and historical tool/loading indicators when no Stop button is present.
+- Require an explicit current connection status for direct auto-recovery; cancel if progress resumes before sending.
+- Preserve user edits and remove only the extension-owned draft on cancellation.
+- Regression tests: 131 passed. Root install ZIPs refreshed; upstream release archives unchanged.
+
 ## [2.2] - 2026-11-24
 
 ### 🎯 Default Model Lock & Auto-Switch Guard (`defaults.js`, `content.js`, `background.js`, `hud.js`, `hud.css`, `popup.html`, `popup.js`, `popup.css`)

@@ -2515,6 +2515,76 @@ function runTests(test) {
     assert.strictEqual(textarea.value, '');
   });
 
+  // A completed assistant question can retain a stale MCP card/spinner.
+  test('stall recovery ignores a finished question and historical MCP status, even in background', () => {
+    for (const hidden of [false, true]) {
+      const { doc, win } = createMockEnv('https://gemini.google.com/app/stall-completed');
+      doc.hidden = hidden;
+      let now = 900000;
+      const status = doc.createElement('div', { className: 'mcp-status', text: 'Connecting to MCP server...' });
+      const spinner = doc.createElement('mat-progress-spinner');
+      const latest = addTurn(doc, 'Which branch should I use?', [status, spinner]);
+      const actions = doc.createElement('message-actions');
+      actions.appendChild(doc.createElement('button', { attrs: { 'aria-label': 'Good response' } }));
+      latest.appendChild(actions);
+      const input = doc.createElement('textarea', { attrs: { 'aria-label': 'Enter a prompt here' } });
+      doc.body.appendChild(input);
+      const engine = new GmahEngine({ doc, win, now: () => now, settings: {
+        stallAutoRecoverEnabled: true, stallAutoRecoverMinutes: 1, stallAutoRecoverPrompt: '继续', autoContinue: false,
+        stallAlertEnabled: true, stallAlertMinutes: 1, humanPacingEnabled: false
+      } });
+      engine.scanOnce();
+      now += 61000;
+      engine.scanOnce();
+      assert.strictEqual(engine.isGenerating, false);
+      assert.strictEqual(engine.stallAlertActive, false);
+      assert.strictEqual(engine.stallRecovery, null);
+      assert.strictEqual(input.value, '');
+
+      // A new user prompt must not be mistaken for the prior completed turn.
+      doc.body.appendChild(doc.createElement('user-query', { text: 'Run the tests' }));
+      const newStatus = doc.createElement('div', { attrs: { role: 'status' }, text: 'Connecting to MCP server...' });
+      doc.body.appendChild(newStatus);
+      engine.scanOnce();
+      now += 61000;
+      assert.strictEqual(engine.scanOnce().action, 'stall_recover_fill');
+      assert.strictEqual(input.value, '继续');
+    }
+  });
+
+  test('stall recovery does not send on a spinner alone or after a no-Stop task finishes during recovery', () => {
+    const { doc, win } = createMockEnv('https://gemini.google.com/app/stall-race');
+    let now = 900000;
+    const turn = addTurn(doc, 'Working...');
+    const spinner = doc.createElement('mat-progress-spinner');
+    doc.body.appendChild(spinner);
+    const input = doc.createElement('textarea', { attrs: { 'aria-label': 'Enter a prompt here' } });
+    doc.body.appendChild(input);
+    const engine = new GmahEngine({ doc, win, now: () => now, settings: {
+      stallAutoRecoverEnabled: true, stallAutoRecoverMinutes: 1, stallAutoRecoverPrompt: '继续', autoContinue: false,
+      stallAlertEnabled: true, stallAlertMinutes: 1, humanPacingEnabled: false
+    } });
+    engine.scanOnce();
+    now += 61000;
+    engine.scanOnce();
+    assert.strictEqual(input.value, '');
+    assert.strictEqual(engine.stallAlertActive, true);
+    const status = doc.createElement('div', { attrs: { role: 'status' }, text: 'Connecting to MCP server...' });
+    doc.body.appendChild(status);
+    engine.scanOnce();
+    now += 61000;
+    assert.strictEqual(engine.scanOnce().action, 'stall_recover_fill');
+    assert.strictEqual(input.value, '继续');
+    turn.textContent = 'Done. Which option do you prefer?';
+    turn.appendChild(doc.createElement('button', { attrs: { 'aria-label': 'Copy response' } }));
+    now += 2500;
+    const r = engine.scanOnce();
+    assert.strictEqual(r.reason, 'stall_recovery_no_longer_needed');
+    assert.strictEqual(input.value, '');
+    assert.strictEqual(engine.stallRecoveryCount, 0);
+    assert.ok(!input.dispatchedEvents.includes('keydown'));
+  });
+
   // 36. Popup renders, clamps, and persists stall auto-recovery settings
   test('popup.js renders, clamps, and saves stallAutoRecover settings cleanly', () => {
     const popupEnv = createMockEnv('chrome-extension://test/popup.html');

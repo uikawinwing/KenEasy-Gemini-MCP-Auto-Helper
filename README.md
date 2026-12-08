@@ -32,6 +32,8 @@
 
 ---
 
+> **Fork fix: a completed response with its native action buttons is not a stall, even if an old MCP card or spinner remains. Without a Stop button, recovery requires a current connection status; ambiguous loading only alerts. If the response finishes or progresses before a direct recovery is sent, the extension cancels its own draft. The upstream Web Store version is not this fork.**
+
 ## 🚀 Installation
 
 ### Option 1: Chrome Web Store (Pending Review)
@@ -44,8 +46,8 @@ The extension has been submitted for Chrome Web Store security review. Once appr
 
 Click either link below to **immediately download the `.zip` package with one click**:
 
-- 📦 **[Direct Download: Manual Install Bundle (`KenEasy-Gemini-MCP-Auto-Helper-v2.2-manual-install.zip`)](https://github.com/ngiken/KenEasy-Gemini-MCP-Auto-Helper/releases/download/v2.2/KenEasy-Gemini-MCP-Auto-Helper-v2.2-manual-install.zip)** (Recommended — extracts to `KenEasy-Gemini-MCP-Auto-Helper/` folder with docs)
-- 🏪 **[Direct Download: Clean Extension Zip (`KenEasy-Gemini-MCP-Auto-Helper-v2.2-store.zip`)](https://github.com/ngiken/KenEasy-Gemini-MCP-Auto-Helper/releases/download/v2.2/KenEasy-Gemini-MCP-Auto-Helper-v2.2-store.zip)** (Clean root containing `manifest.json`)
+- 📦 **[Direct Download: Manual Install Bundle (`KenEasy-Gemini-MCP-Auto-Helper-manual-install.zip`)](https://raw.githubusercontent.com/uikawinwing/KenEasy-Gemini-MCP-Auto-Helper/main/KenEasy-Gemini-MCP-Auto-Helper-manual-install.zip)** (Recommended — extracts to `KenEasy-Gemini-MCP-Auto-Helper/` folder with docs)
+- 🏪 **[Direct Download: Clean Extension Zip (`KenEasy-Gemini-MCP-Auto-Helper-store.zip`)](https://raw.githubusercontent.com/uikawinwing/KenEasy-Gemini-MCP-Auto-Helper/main/KenEasy-Gemini-MCP-Auto-Helper-store.zip)** (Clean root containing `manifest.json`)
 
 Installation steps:
 1. Click a link above to download the `.zip` file and extract it to a local folder (e.g. `E:\code\KenEasy-Gemini-MCP-Auto-Helper`).

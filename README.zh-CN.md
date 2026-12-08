@@ -32,6 +32,8 @@
 
 ---
 
+> **Fork 修复：最新回复已出现原生操作按钮且不再生成时，即使残留 MCP 状态或加载动画也不视为超时；没有停止按钮时，必须存在当前连接状态才能自动续接，只有加载动画则至多提醒。直接续接发送前若发现回复已完成或恢复进展，取消续接并清理插件自己的草稿。应用商店中的上游版本不包含此 fork 修复。**
+
 ## 🚀 安装方式
 
 ### 方式一：Chrome 官方应用商店安装（审核中）
@@ -44,8 +46,8 @@
 
 直接点击下方任意一个下载链接即可**一键自动下载 `.zip` 安装包**：
 
-- 📦 **[点击直接下载：手动安装完整包 (`KenEasy-Gemini-MCP-Auto-Helper-v2.2-manual-install.zip`)](https://github.com/ngiken/KenEasy-Gemini-MCP-Auto-Helper/releases/download/v2.2/KenEasy-Gemini-MCP-Auto-Helper-v2.2-manual-install.zip)**（推荐，解压后含 `KenEasy-Gemini-MCP-Auto-Helper` 文件夹及说明文档）
-- 🏪 **[点击直接下载：纯净扩展包 (`KenEasy-Gemini-MCP-Auto-Helper-v2.2-store.zip`)](https://github.com/ngiken/KenEasy-Gemini-MCP-Auto-Helper/releases/download/v2.2/KenEasy-Gemini-MCP-Auto-Helper-v2.2-store.zip)**（解压即根目录 `manifest.json`）
+- 📦 **[点击直接下载：手动安装完整包 (`KenEasy-Gemini-MCP-Auto-Helper-manual-install.zip`)](https://raw.githubusercontent.com/uikawinwing/KenEasy-Gemini-MCP-Auto-Helper/main/KenEasy-Gemini-MCP-Auto-Helper-manual-install.zip)**（推荐，解压后含 `KenEasy-Gemini-MCP-Auto-Helper` 文件夹及说明文档）
+- 🏪 **[点击直接下载：纯净扩展包 (`KenEasy-Gemini-MCP-Auto-Helper-store.zip`)](https://raw.githubusercontent.com/uikawinwing/KenEasy-Gemini-MCP-Auto-Helper/main/KenEasy-Gemini-MCP-Auto-Helper-store.zip)**（解压即根目录 `manifest.json`）
 
 安装步骤：
 1. 点击上方链接下载 `.zip` 压缩包并解压到本地目录（例如 `E:\code\KenEasy-Gemini-MCP-Auto-Helper`）。
